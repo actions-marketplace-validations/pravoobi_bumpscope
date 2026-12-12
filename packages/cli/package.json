@@ -13,14 +13,14 @@
     "dist"
   ],
   "engines": {
-    "node": ">=22"
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "build": "tsup",
     "prepack": "tsup && node -e \"require('fs').copyFileSync('../../README.md','README.md')\""
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.12.1",
+    "@agentclientprotocol/sdk": "^2.12.1",
     "@angular/compiler": "^22.3.2",
     "@gitbeaker/rest": "~43.8.0",
     "@octokit/rest": "^22.0.1",

@@ -6,7 +6,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.12.1",
+    "@agentclientprotocol/sdk": "^2.12.1",
     "@bumpscope/core": "workspace:*",
     "zod": "^4.6.7"
   }

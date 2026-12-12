@@ -1,4 +1,4 @@
-import { parse } from "yaml";
+import { parseAllDocuments } from "yaml";
 import { addEdge, addOrigin, addVersion, emptyLockfile, type NormalizedLockfile } from "./types";
 
 interface PnpmEntry {
@@ -20,9 +20,27 @@ export function parsePnpmKey(rawKey: string): { name: string; version: string } 
   return undefined;
 }
 
+type PnpmDoc = { importers?: Record<string, Record<string, unknown>>; packages?: Record<string, PnpmEntry>; snapshots?: Record<string, PnpmEntry> };
+
+const ENV_KEYS = new Set(["configDependencies", "packageManagerDependencies"]);
+/** pnpm 11+ may put a document recording pnpm itself (`packageManagerDependencies`) before the project lockfile. */
+const isEnvDoc = (d: PnpmDoc) => !!d.importers && Object.values(d.importers).every((imp) => Object.keys(imp ?? {}).every((k) => ENV_KEYS.has(k)));
+
+/** The project's lockfile document; pnpm's own environment document is skipped. */
+function projectDoc(text: string): PnpmDoc {
+  const docs = parseAllDocuments(text);
+  if (!Array.isArray(docs)) throw new Error("not a YAML stream");
+  const parsed = docs.map((d) => {
+    if (d.errors.length) throw d.errors[0];
+    return (d.toJS() ?? {}) as PnpmDoc;
+  });
+  const project = parsed.filter((d) => !isEnvDoc(d));
+  return project.at(-1) ?? {};
+}
+
 export function parsePnpmLock(text: string): NormalizedLockfile {
   const lock = emptyLockfile("pnpm");
-  const doc = parse(text) as { packages?: Record<string, PnpmEntry>; snapshots?: Record<string, PnpmEntry> };
+  const doc = projectDoc(text);
   // v9 keeps edges in `snapshots`; v5/v6 keep them in `packages`.
   const entries = doc.snapshots ?? doc.packages ?? {};
   for (const [key, entry] of Object.entries(entries)) {
