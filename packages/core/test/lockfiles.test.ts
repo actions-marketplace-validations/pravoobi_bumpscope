@@ -60,6 +60,55 @@ packages:
 `);
     expect(v(l, "b")).toEqual(["2.0.0"]);
   });
+  it("skips the pnpm 12 environment document that precedes the project lockfile", () => {
+    const l = parseLockfile("pnpm-lock.yaml", `---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.29.0
+        version: 12.29.0
+
+packages:
+
+  pnpm@12.29.0:
+    resolution: {integrity: sha512-p=}
+
+snapshots:
+
+  pnpm@12.29.0: {}
+
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      a:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  a@1.0.0:
+    resolution: {integrity: sha512-a=}
+
+snapshots:
+
+  a@1.0.0: {}
+`);
+    expect(v(l, "a")).toEqual(["1.0.0"]);
+    expect(l.versions.has("pnpm")).toBe(false);
+    expect(l.origins.get("a@1.0.0")).toEqual({ integrity: "sha512-a=" });
+  });
+  it("still fails loudly on invalid YAML", () => {
+    expect(() => parseLockfile("pnpm-lock.yaml", "packages: [unclosed")).toThrow();
+  });
 });
 
 describe("yarn", () => {

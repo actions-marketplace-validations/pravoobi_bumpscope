@@ -16,6 +16,10 @@ Outputs land in `.bumpscope/` (`report.json`, `report.md`, `report.html`). Exit 
 
 Frameworks: React (react-router, Next.js), Angular and Vue (vue-router, Nuxt) adapters.
 
+Requirements: Node `^22.22.3`, `^24.15.0` or `>=26`. Lockfiles: npm v1–v3 (`package-lock.json`, `npm-shrinkwrap.json`),
+pnpm v5–v9 (pnpm up to 12), Yarn classic and Berry. Without a lockfile, bumpscope falls back to `package.json` ranges and
+marks the analysis incomplete.
+
 Private registries: packages are fetched from where your lockfile says they were installed from, using your `.npmrc` /
 `.yarnrc.yml` credentials, and private package names are never sent to public services. See `docs/private-registries.md`.
 

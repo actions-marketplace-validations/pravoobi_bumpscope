@@ -19,7 +19,7 @@ inputs:
     description: "Token used to post the comment (the job needs permissions: pull-requests: write)."
     default: ${{ github.token }}
   node-version:
-    description: Node version (bumpscope needs 22 or newer).
+    description: Node version (bumpscope needs 22.22.3+, 24.15+ or 26+).
     default: "22"
   args:
     description: Extra arguments for `bumpscope ci`, e.g. "--config bumpscope.config.ts".
