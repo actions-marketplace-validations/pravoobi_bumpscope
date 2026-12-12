@@ -24,6 +24,8 @@ export const ConfigSchema = z.object({
   root: z.string().default("."),
   tsconfig: z.string().default("tsconfig.json"),
   entries: z.array(z.string()).default([]),
+  /** Lockfile path relative to where bumpscope runs (e.g. "../../pnpm-lock.yaml"); found automatically when omitted. */
+  lockfile: z.string().optional(),
   routes: z.array(RouteConfigSchema).default([]),
   componentLibraries: z
     .array(

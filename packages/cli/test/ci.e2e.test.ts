@@ -85,3 +85,44 @@ describe("bumpscope ci (GitLab MR pipeline)", { timeout: 120_000 }, () => {
     expect(r.out).toMatch(/could not publish comment/);
   });
 });
+
+describe("bumpscope ci in a workspace app (lockfile at the repo root)", { timeout: 120_000 }, () => {
+  let ws: string, lockOnly: string, codeOnly: string;
+  const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: ws, stdio: "pipe" }).toString().trim();
+  const put = (f: string, c: string | object) => { mkdirSync(path.dirname(path.join(ws, f)), { recursive: true }); writeFileSync(path.join(ws, f), typeof c === "string" ? c : JSON.stringify(c)); };
+  const wsLock = (dep: string) => ({ lockfileVersion: 3, packages: { "": { workspaces: ["apps/*"] }, "apps/web": { name: "web" }, "node_modules/web": { resolved: "apps/web", link: true }, "node_modules/lib": { version: "1.0.0", dependencies: { dep: "^1" } }, "node_modules/dep": { version: dep } } });
+  beforeAll(() => {
+    ws = mkdtempSync(path.join(os.tmpdir(), "bumpscope-ws-"));
+    g("init", "-q", "-b", "main");
+    put("package.json", { name: "root", private: true, workspaces: ["apps/*"] });
+    put("apps/web/package.json", { name: "web", dependencies: { lib: "^1.0.0" } });
+    put("apps/web/src/a.ts", "export {}");
+    put("package-lock.json", wsLock("1.0.0"));
+    g("add", "-A"); g("commit", "-qm", "base");
+    put("package-lock.json", wsLock("1.0.1")); // transitive patch: only the root lockfile changes
+    g("add", "-A"); g("commit", "-qm", "lockfile only"); lockOnly = g("rev-parse", "HEAD");
+    put("apps/web/src/a.ts", "export const x = 1;");
+    g("add", "-A"); g("commit", "-qm", "code only"); codeOnly = g("rev-parse", "HEAD");
+  });
+  afterAll(() => rmSync(ws, { recursive: true, force: true }));
+  const ciIn = async (base: string, head: string) => {
+    try {
+      const r = await run("node", [tsx, cli, "ci", "--offline", "--provider", "local", "--base", base, "--head", head, "--format", "terminal"], { cwd: path.join(ws, "apps/web"), windowsHide: true });
+      return r.stdout + r.stderr;
+    } catch (e) {
+      const x = e as { stdout: string; stderr: string };
+      return x.stdout + x.stderr;
+    }
+  };
+
+  it("analyzes a change that touches only the root lockfile", async () => {
+    const out = await ciIn(`${lockOnly}~1`, lockOnly);
+    expect(out).not.toContain("nothing to analyze");
+    expect(out).toContain("1 package change(s), 1 finding(s)"); // dep 1.0.0 → 1.0.1 (info: shown in the JSON/HTML report)
+    expect(out).toContain("Using the workspace lockfile ../../package-lock.json");
+  });
+
+  it("still skips a code-only change", async () => {
+    expect(await ciIn(lockOnly, codeOnly)).toContain("nothing to analyze");
+  });
+});
