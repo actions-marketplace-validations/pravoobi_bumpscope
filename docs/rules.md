@@ -32,6 +32,36 @@ symbol-level finding exists. `dev-only` is exclusive. `ignore` forces `info`; `s
 
 `perf-budget-exceeded` (high) and `perf-static-hint` (low) come from `--perf`; see [perf.md](perf.md).
 
+## Grouped findings
+
+Libraries released together are collapsed: ten `@angular/*` packages going 17 → 18 give one finding per rule and
+severity instead of ten.
+
+```
+Major upgrade of critical packages: 3 @angular/* packages (17.3.0 → 18.0.0): @angular/common, @angular/core, @angular/router
+```
+
+- Only package-level rules are grouped: `critical-package-major`, `major-used-no-api-diff`, `component-lib-minor-used`,
+  `minor-patch-used`, `no-usage-found`, `transitive-only`, `dev-only`, `no-types`, `replaced`, `advisory-fixed`. A finding
+  about a symbol, prop or peer range (`api-removed-used`, `prop-removed-used`, …) is a specific breakage and stays on its own.
+- A group needs at least two findings with the same rule and severity, so a used package and an unused one in the same
+  scope stay apart.
+- **Families** (default on): the same npm scope and kind of bump, and for a major the same majors (`@mui/material` 5 → 6
+  and `@mui/x-date-pickers` 6 → 7 are not grouped). Unscoped transitive changes are grouped by the direct package that
+  brings them in, so a new dependency tree arrives as one finding:
+  `Transitive changes: 21 packages via @gitbeaker/rest (20 added, 1 removed): call-bind-apply-helpers, …`
+- **Named groups**: checked first, and the only way to group unscoped packages:
+
+```ts
+grouping: {
+  families: true,                                        // false: only the named groups
+  groups: [{ name: "React", packages: ["react", "react-dom", "@types/react*"] }],
+},
+```
+
+The grouped finding has the union of the members' routes, files and evidence (usage sites capped at 8). In the JSON
+report, `package` is the lead (the member with the most affected files) and `packages` lists every member.
+
 ## Transitive changes
 
 A package the app does not declare is reached through the direct dependencies that bring it in (the lockfile path, up to

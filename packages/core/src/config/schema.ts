@@ -59,6 +59,18 @@ export const ConfigSchema = z.object({
     .default(["react", "react-dom", "react-router", "react-router-dom", "@tanstack/react-query", "redux", "@reduxjs/toolkit"]),
   ignore: z.array(z.string()).default([]),
   severityOverrides: z.array(z.object({ package: z.string(), minimum: severity })).default([]),
+  /**
+   * Collapse package-level findings of libraries that move together into one finding per group, rule and severity.
+   * Findings about a specific symbol, prop or peer are never collapsed.
+   */
+  grouping: z
+    .object({
+      /** Same npm scope and kind of bump (for a major, the same majors), e.g. `@angular/*` 17 → 18. */
+      families: z.boolean().default(true),
+      /** Named groups by package glob; checked first, and the only way to group unscoped packages. */
+      groups: z.array(z.object({ name: z.string().min(1), packages: z.array(z.string()).min(1) })).default([]),
+    })
+    .prefault({}),
   perf: z
     .object({
       buildCommand: z.string().optional(),

@@ -14,6 +14,7 @@ export * from "./intel";
 export * from "./graph";
 export { RULES } from "./severity/rules";
 export { evaluatePackage, sortFindings } from "./severity/engine";
+export { groupFindings, groupOf } from "./severity/group";
 export { analyze, exitCodeFor, loadSnapshot, summarizeRoutes, type Ctx, type AnalyzeOptions, type AnalyzeResult } from "./pipeline";
 export * from "./report";
 export * from "./mf";

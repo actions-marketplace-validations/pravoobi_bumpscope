@@ -10,7 +10,7 @@ const COLOR: Record<Severity, string> = { critical: "#b3261e", high: "#d9480f", 
 export function renderHtml(report: Report): string {
   const rows = report.findings
     .map(
-      (f) => `<details class="f" data-sev="${f.severity}" data-pkg="${h(f.package)}"><summary><span class="b" style="background:${COLOR[f.severity]}">${f.severity}</span> ${h(f.title)}</summary>
+      (f) => `<details class="f" data-sev="${f.severity}" data-pkg="${h((f.packages ?? [f.package]).join(" "))}"><summary><span class="b" style="background:${COLOR[f.severity]}">${f.severity}</span> ${h(f.title)}</summary>
 <p class="m">${h(f.rule)} · ${f.confidence} confidence${f.global ? " · global" : ""}</p>
 <ul>${f.evidence.map((e) => `<li><code>${h(e.type)}</code> ${h(e.text)}</li>`).join("")}</ul>
 ${f.agent ? `<div class="m"><b>Agent review</b> (advisory)<ul>${agentLines(f).map((l) => `<li>${h(l)}</li>`).join("")}</ul></div>` : ""}

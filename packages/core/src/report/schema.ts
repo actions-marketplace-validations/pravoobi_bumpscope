@@ -33,6 +33,7 @@ const AgentAnnotation = z.object({
 const Finding = z.object({
   id: z.string(),
   package: z.string(),
+  packages: z.array(z.string()).optional(),
   rule: z.string(),
   severity: Severity,
   confidence: Confidence,
