@@ -114,7 +114,10 @@ export interface AgentAnnotation {
 
 export interface Finding {
   id: string;
+  /** The package; for a grouped finding, its lead package (most affected files). */
   package: string;
+  /** Set on a grouped finding: every package it covers (sorted), the lead included. */
+  packages?: string[];
   rule: string;
   severity: Severity;
   confidence: Confidence;

@@ -12,6 +12,7 @@ import { fetchStoryIndex, storyLinks, type FetchLike, type StoryIndex } from "./
 import { typesPackageName as typesName } from "./intel";
 import { advisoryFindings, applyAdvisories } from "./osv";
 import { evaluatePackage, sortFindings } from "./severity/engine";
+import { groupFindings } from "./severity/group";
 import { isSourceFile, MAX_FILE_BYTES, scanImports } from "./usage/imports";
 import { matchesAny, maxSeverity, severityRank, type Logger } from "./util";
 import type { Finding, PackageChange, PackageIntel, Report, RouteImpactSummary, RouteRef, Severity, UsageSite } from "./types";
@@ -249,6 +250,8 @@ export async function analyze(ctx: Ctx, opts: AnalyzeOptions = {}): Promise<Anal
   }
   if (mfResult) findings.push(...mfResult.findings);
   findings.push(...advisoryFindings(changes));
+  // Libraries released together (one scope, or a configured group) give one finding per rule and severity.
+  findings.splice(0, findings.length, ...groupFindings(findings, changes, config));
 
   // S7: performance (opt-in)
   let perfResult: Awaited<ReturnType<typeof runPerf>> | undefined;
