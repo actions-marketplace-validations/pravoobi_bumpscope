@@ -21,6 +21,8 @@ export interface GitService {
   show(ref: string, relPath: string): Promise<string | undefined>;
   /** All files at ref, relative to the analysis root. */
   listFiles(ref: string): Promise<string[]>;
+  /** Path of the analysis root inside the repository (`apps/web/`, `""` at the repo root). */
+  prefix?(): Promise<string>;
   /** Read many files at once (one git process for refs). Missing files are absent from the map. */
   readMany(ref: string, relPaths: string[]): Promise<Map<string, string>>;
   /** Check out `ref` into a detached worktree at `dest`; returns the analysis root inside it (same sub-path as cwd in the repo). */
@@ -137,6 +139,10 @@ export function createGitService(cwd: string): GitService {
       await tryGit(["worktree", "remove", "--force", dest]);
       await rm(dest, { recursive: true, force: true });
       await tryGit(["worktree", "prune"]);
+    },
+
+    async prefix() {
+      return (await tryGit(["rev-parse", "--show-prefix"])) ?? "";
     },
 
     async listFiles(ref) {

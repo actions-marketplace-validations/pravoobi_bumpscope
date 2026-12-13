@@ -7,6 +7,7 @@ export { ConfigSchema, type Config, type ConfigInput } from "./config/schema";
 export { createGitService, WORKTREE, type GitService } from "./git";
 export * from "./lockfiles";
 export { detectChanges } from "./changes/detector";
+export { locateLockfile, scopeLockfile, type LockfileLocation, type LockfilePlacement } from "./changes/locate";
 export { diffVersions, classifyBump, introducedByPaths } from "./changes/diff";
 export { scanImports, packageOfSpecifier, isSourceFile } from "./usage/imports";
 export * from "./intel";

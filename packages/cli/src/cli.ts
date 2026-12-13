@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import {
-  ALL_FORMATS, DEFAULT_FORMATS, ConfigError, analyze, createGitService, createLogger, createPacoteSource, loadConfig, readRegistryConfig, renderMarkdown, renderTerminal, writeReports,
-  type AnalyzeResult, type Format, type Severity,
+  ALL_FORMATS, DEFAULT_FORMATS, ConfigError, analyze, createGitService, createLogger, createPacoteSource, loadConfig, locateLockfile, readRegistryConfig, renderMarkdown, renderTerminal, writeReports,
+  type AnalyzeResult, type Format, type GitService, type Severity,
 } from "@bumpscope/core";
 import { createAnnotator } from "@bumpscope/agent-acp";
 import { createProvider, touchesManifests, type ProviderChoice } from "@bumpscope/ci";
@@ -51,6 +51,16 @@ function parseFormats(opts: Opts, fallback: Format[]): Format[] {
   return formats;
 }
 
+/**
+ * `changedFiles` only lists files under the analysis root, so a workspace lockfile above it (e.g. the repo-root
+ * pnpm-lock.yaml when running in apps/web) is compared directly: a lockfile-only update must not be skipped.
+ */
+async function lockfileAboveChanged(git: GitService, base: string, head: string, configured?: string): Promise<boolean> {
+  const { location } = await locateLockfile(git, head, await git.listFiles(head), configured);
+  if (!location || location.placement !== "above") return false;
+  return location.text !== (await git.show(base, location.path));
+}
+
 /** Returns undefined when CI mode decided nothing needs analysis. */
 async function run(opts: Opts, mode: "analyze" | "ci"): Promise<AnalyzeResult | undefined> {
   const cwd = process.cwd();
@@ -85,7 +95,7 @@ async function run(opts: Opts, mode: "analyze" | "ci"): Promise<AnalyzeResult | 
   if (mode === "ci") {
     const base = await git.resolve(refs.base ?? (await git.defaultBase()));
     const head = refs.head ? await git.resolve(refs.head) : "WORKTREE";
-    if (!touchesManifests(await git.changedFiles(base, head))) {
+    if (!touchesManifests(await git.changedFiles(base, head)) && !(await lockfileAboveChanged(git, base, head, config.lockfile))) {
       process.stdout.write("bumpscope: no package.json or lockfile changes; nothing to analyze.\n");
       return undefined;
     }

@@ -20,6 +20,10 @@ Requirements: Node `^22.22.3`, `^24.15.0` or `>=26`. Lockfiles: npm v1–v3 (`pa
 pnpm v5–v9 (pnpm up to 12), Yarn classic and Berry. Without a lockfile, bumpscope falls back to `package.json` ranges and
 marks the analysis incomplete.
 
+Monorepos: run bumpscope in the app's directory. A workspace lockfile at the repo root is found and limited to the
+packages that app depends on. If the repo's only app lives in a subdirectory, its lockfile there is used. Set
+`lockfile` in the config to choose one explicitly.
+
 Private registries: packages are fetched from where your lockfile says they were installed from, using your `.npmrc` /
 `.yarnrc.yml` credentials, and private package names are never sent to public services. See `docs/private-registries.md`.
 
