@@ -27,10 +27,31 @@ symbol-level finding exists. `dev-only` is exclusive. `ignore` forces `info`; `s
 | `replaced` | `npm:` alias changed the package source | medium | low |
 | `deprecated-used` | a used symbol became `@deprecated` | low | high |
 | `minor-patch-used` | minor/patch/prerelease/new dependency, used | low | low |
-| `transitive-only` | transitive change (low if major) | info / low | low |
+| `transitive-only` | transitive change (low if major); see [Transitive changes](#transitive-changes) | info / low | low |
 | `no-usage-found` | direct dependency with no static import found: it may still be used by config, CSS or tooling | info | low |
 
 `perf-budget-exceeded` (high) and `perf-static-hint` (low) come from `--perf`; see [perf.md](perf.md).
+
+## Transitive changes
+
+A package the app does not declare is reached through the direct dependencies that bring it in (the lockfile path, up to
+three shortest paths). bumpscope scans where the app imports those direct packages, changed or not, and attributes the
+transitive change to those sites with low confidence:
+
+```
+Transitive minor: lodash (4.17.20 → 4.18.0) via @acme/ui → lodash; @acme/ui used in 3 file(s)
+```
+
+For major, minor, added and removed transitive changes, the sites count as affected components and their routes are listed.
+Patch and prerelease bumps only cite the sites as evidence, so a routine patch deep in the tree does not touch every route.
+Paths through dev dependencies (build and test tooling) are not followed.
+
+**Internal libraries.** A workspace library the app links (`"@acme/ui": "workspace:*"`, `link:`, `file:`) has no installed
+version, so the lockfile has no edges from its name. bumpscope reads each workspace member's `package.json` (members as the
+pnpm, npm and Yarn Berry lockfiles list them) and follows its `dependencies` and `optionalDependencies`, not its dev
+dependencies. A change below the library is reported `via @acme/ui → …` and attributed to the files that import `@acme/ui`.
+Yarn 1 lockfiles do not list workspace members; for a linked library outside the project, a coverage note says its
+dependencies were not followed.
 
 ## Module Federation (`moduleFederation` in the config)
 

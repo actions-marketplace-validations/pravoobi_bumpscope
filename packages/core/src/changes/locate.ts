@@ -73,19 +73,24 @@ export async function locateLockfile(git: GitService, ref: string, files: string
  * Restrict a lockfile to the packages reachable from `roots` (the project's direct dependency names), following the
  * lockfile's dependency edges. Used for a workspace lockfile shared with other projects. Names are matched, not
  * versions, so a version used only by a sibling project can still appear when this project uses another version.
+ * `linked` names workspace libraries (no installed version): they are walked through, so the dependencies of an
+ * internal library the project imports stay in scope.
  */
-export function scopeLockfile(lock: NormalizedLockfile, roots: Iterable<string>): NormalizedLockfile {
+export function scopeLockfile(lock: NormalizedLockfile, roots: Iterable<string>, linked: ReadonlySet<string> = new Set()): NormalizedLockfile {
+  const known = (n: string) => lock.versions.has(n) || linked.has(n);
   const keep = new Set<string>();
-  const queue = [...roots].filter((r) => lock.versions.has(r));
+  const queue = [...roots].filter(known);
   while (queue.length) {
     const name = queue.pop()!;
     if (keep.has(name)) continue;
     keep.add(name);
-    for (const dep of lock.edges.get(name) ?? []) if (!keep.has(dep) && lock.versions.has(dep)) queue.push(dep);
+    for (const dep of lock.edges.get(name) ?? []) if (!keep.has(dep) && known(dep)) queue.push(dep);
   }
   const out = emptyLockfile(lock.packageManager);
+  out.workspaces = [...lock.workspaces];
   for (const name of keep) {
-    out.versions.set(name, lock.versions.get(name)!);
+    const versions = lock.versions.get(name);
+    if (versions) out.versions.set(name, versions);
     const edges = lock.edges.get(name);
     if (edges) out.edges.set(name, edges);
   }

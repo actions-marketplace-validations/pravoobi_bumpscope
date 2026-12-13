@@ -16,10 +16,20 @@ export interface NormalizedLockfile {
   versions: Map<string, Set<string>>;
   /** package name → names of packages it depends on (merged across versions) */
   edges: Map<string, Set<string>>;
+  /**
+   * Directories of workspace members (relative to the lockfile, never `.`), as the lockfile lists them. Their
+   * packages are linked, not installed, so they have no versions; the detector reads their package.json to follow
+   * the dependencies of internal libraries the app imports.
+   */
+  workspaces: string[];
 }
 
 export function emptyLockfile(pm: PackageManager): NormalizedLockfile {
-  return { packageManager: pm, versions: new Map(), edges: new Map(), origins: new Map() };
+  return { packageManager: pm, versions: new Map(), edges: new Map(), origins: new Map(), workspaces: [] };
+}
+export function addWorkspace(l: NormalizedLockfile, dir: string): void {
+  const d = dir.replace(/\\/g, "/").replace(/^\.\/|\/$/g, "");
+  if (d && d !== "." && !d.split("/").includes("node_modules") && !l.workspaces.includes(d)) l.workspaces.push(d);
 }
 export function addVersion(l: NormalizedLockfile, name: string, version: string): void {
   let s = l.versions.get(name);

@@ -1,9 +1,9 @@
-import { execFileSync } from "node:child_process";
+﻿import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createGitService, detectChanges, emptyLockfile, addEdge, addVersion, parseConfig, scopeLockfile, WORKTREE } from "../src";
+import { analyze, createGitService, createLogger, detectChanges, emptyLockfile, addEdge, addVersion, parseConfig, parseLockfile, scopeLockfile, WORKTREE } from "../src";
 
 let repo: string;
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: repo, stdio: "pipe" });
@@ -110,6 +110,78 @@ describe("lockfile below the analysis root", () => {
     const r = await detectChanges(createGitService(below), parseConfig({}), "HEAD~1", "HEAD");
     expect(r.complete).toBe(false);
     expect(r.notes.join("\n")).toMatch(/Found 2 lockfiles in subdirectories \(admin\/package-lock.json, frontend\/package-lock.json\); run bumpscope in the app's directory or set `lockfile`/);
+  });
+});
+
+describe("internal workspace libraries", () => {
+  let ws: string;
+  const g = (...a: string[]) => execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: ws, stdio: "pipe" });
+  const put = (rel: string, text: string) => {
+    mkdirSync(path.dirname(path.join(ws, rel)), { recursive: true });
+    writeFileSync(path.join(ws, rel), text);
+  };
+  /** apps/web links @acme/ui (workspace:*), which depends on lodash and has vitest as a dev dependency. */
+  const state = (lodash: string, vitest: string) => {
+    put("apps/web/src/App.tsx", 'import { Button } from "@acme/ui";\nexport const App = () => Button;\n');
+    put("pnpm-workspace.yaml", "packages:\n  - apps/*\n  - packages/*\n");
+    put("package.json", JSON.stringify({ name: "root", private: true }));
+    put("apps/web/package.json", JSON.stringify({ name: "web", dependencies: { "@acme/ui": "workspace:*", react: "^18" } }));
+    put("packages/ui/package.json", JSON.stringify({ name: "@acme/ui", dependencies: { lodash: "^4" }, devDependencies: { vitest: "^1" } }));
+    put("pnpm-lock.yaml", [
+      "lockfileVersion: '9.0'",
+      "importers:",
+      "  .: {}",
+      "  apps/web:",
+      "    dependencies:",
+      "      '@acme/ui': {specifier: 'workspace:*', version: link:../../packages/ui}",
+      "      react: {specifier: ^18, version: 18.2.0}",
+      "  packages/ui:",
+      "    dependencies:",
+      `      lodash: {specifier: ^4, version: ${lodash}}`,
+      "    devDependencies:",
+      `      vitest: {specifier: ^1, version: ${vitest}}`,
+      "packages:",
+      `  lodash@${lodash}: {resolution: {integrity: sha512-x}}`,
+      "  react@18.2.0: {resolution: {integrity: sha512-r}}",
+      `  vitest@${vitest}: {resolution: {integrity: sha512-v}}`,
+      "snapshots:",
+      `  lodash@${lodash}: {}`,
+      "  react@18.2.0: {}",
+      `  vitest@${vitest}: {}`,
+      "",
+    ].join("\n"));
+  };
+  beforeAll(() => {
+    ws = mkdtempSync(path.join(os.tmpdir(), "bumpscope-wslib-"));
+    g("init", "-q", "-b", "main");
+    state("4.17.20", "1.0.0"); g("add", "-A"); g("commit", "-qm", "base");
+    state("4.18.0", "1.1.0"); g("add", "-A"); g("commit", "-qm", "head");
+  });
+  afterAll(() => rmSync(ws, { recursive: true, force: true }));
+
+  it("follows the dependencies of a linked library the app imports", async () => {
+    const r = await detectChanges(createGitService(path.join(ws, "apps/web")), parseConfig({}), "HEAD~1", "HEAD");
+    expect(r.lockfile?.placement).toBe("above");
+    expect([...r.linked]).toEqual(["@acme/ui"]);
+    // lodash comes in through @acme/ui; the library's dev tooling (vitest) does not reach the app.
+    expect(r.changeSet.changes.map((c) => [c.name, c.direct, c.introducedBy])).toEqual([["lodash", false, [["@acme/ui", "lodash"]]]]);
+    expect(r.notes.join("\n")).not.toMatch(/not followed/);
+  });
+
+  it("attributes the change to the files that import the library", async () => {
+    const cwd = path.join(ws, "apps/web");
+    const ctx = { cwd, config: parseConfig({}), git: createGitService(cwd), log: createLogger({ quiet: true }), tool: { name: "bumpscope", version: "test" } };
+    const { report } = await analyze(ctx, { base: "HEAD~1", head: "HEAD" });
+    const f = report.findings.find((x) => x.package === "lodash");
+    expect(f).toMatchObject({ rule: "transitive-only", severity: "info", affectedComponents: ["src/App.tsx"] });
+    expect(f!.title).toBe("Transitive minor: lodash (4.17.20 → 4.18.0) via @acme/ui → lodash; @acme/ui used in 1 file(s)");
+  });
+
+  it("records workspace members in every lockfile format", () => {
+    expect(parseLockfile("pnpm-lock.yaml", "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  apps/web: {}\n  packages/ui: {}\n").workspaces).toEqual(["apps/web", "packages/ui"]);
+    expect(parseLockfile("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "packages/ui": { name: "@acme/ui" }, "node_modules/@acme/ui": { resolved: "packages/ui", link: true } } })).workspaces).toEqual(["packages/ui"]);
+    const berry = '__metadata:\n  version: 8\n"@acme/ui@workspace:packages/ui":\n  version: 0.0.0-use.local\n  resolution: "@acme/ui@workspace:packages/ui"\n"root@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "root@workspace:."\n';
+    expect(parseLockfile("yarn.lock", berry).workspaces).toEqual(["packages/ui"]);
   });
 });
 
