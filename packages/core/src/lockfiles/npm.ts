@@ -1,4 +1,4 @@
-import { addEdge, addOrigin, addVersion, emptyLockfile, type NormalizedLockfile } from "./types";
+import { addEdge, addOrigin, addVersion, addWorkspace, emptyLockfile, type NormalizedLockfile } from "./types";
 
 interface NpmPkg {
   name?: string;
@@ -18,7 +18,8 @@ export function parseNpmLock(text: string): NormalizedLockfile {
 
   if (json.packages) {
     for (const [p, pkg] of Object.entries(json.packages)) {
-      if (p === "" || pkg.link || !p.includes("node_modules/")) continue; // root + workspace members
+      if (p === "" || pkg.link) continue; // root + symlinks to workspace members
+      if (!p.includes("node_modules/")) { addWorkspace(lock, p); continue; } // workspace member
       const name = pkg.name ?? p.slice(p.lastIndexOf("node_modules/") + "node_modules/".length);
       if (!pkg.version) continue;
       addVersion(lock, name, pkg.version);

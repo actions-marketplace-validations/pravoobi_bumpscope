@@ -22,7 +22,8 @@ marks the analysis incomplete.
 
 Monorepos: run bumpscope in the app's directory. A workspace lockfile at the repo root is found and limited to the
 packages that app depends on. If the repo's only app lives in a subdirectory, its lockfile there is used. Set
-`lockfile` in the config to choose one explicitly.
+`lockfile` in the config to choose one explicitly. Internal libraries the app links (`workspace:*`) are followed, so a
+change in one of their dependencies is reported against the files that import the library.
 
 Private registries: packages are fetched from where your lockfile says they were installed from, using your `.npmrc` /
 `.yarnrc.yml` credentials, and private package names are never sent to public services. See `docs/private-registries.md`.

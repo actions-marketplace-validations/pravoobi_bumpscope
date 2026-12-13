@@ -9,6 +9,8 @@ export interface RuleInput {
   intel?: PackageIntel;
   /** Installed versions at head (name → versions), for peer-range checks. */
   installed?: Map<string, Set<string>>;
+  /** For a transitive change: usage sites of the direct packages that bring it in (`introducedBy` roots). */
+  via?: UsageSite[];
 }
 export interface RuleHit {
   rule: string;
@@ -281,10 +283,24 @@ export const RULES: Rule[] = [
   },
   {
     id: "transitive-only",
-    evaluate({ change: c }) {
+    // The app does not import the package itself; it is affected where it uses the direct packages that bring it in.
+    // Those sites are attributed with low confidence. Patch and prerelease bumps only cite them, so that routes are
+    // not flooded with every patch in the dependency tree.
+    evaluate({ change: c, via: sites = [] }) {
       if (c.direct) return [];
       const via = c.introducedBy[0]?.join(" → ");
-      return [{ rule: "transitive-only", severity: c.bump === "major" ? "low" : "info", confidence: "low", title: `Transitive ${c.bump}: ${c.name} (${ver(c)})${via ? ` via ${via}` : ""}`, evidence: [lockEvidence(c), ...(via ? [{ type: "lockfile" as const, ref: `path:${c.name}`, text: `introduced by ${via}` }] : [])] }];
+      const evidence: Evidence[] = [lockEvidence(c), ...c.introducedBy.map((p, i): Evidence => ({ type: "lockfile", ref: i ? `path:${c.name}:${i}` : `path:${c.name}`, text: `introduced by ${p.join(" → ")}` }))];
+      const severity: Severity = c.bump === "major" ? "low" : "info";
+      const base = `Transitive ${c.bump}: ${c.name} (${ver(c)})${via ? ` via ${via}` : ""}`;
+      if (!sites.length) return [{ rule: "transitive-only", severity, confidence: "low", title: base, evidence }];
+      const roots = [...new Set(sites.map((s) => s.package))].sort();
+      const routed = c.bump !== "patch" && c.bump !== "prerelease";
+      return [{
+        rule: "transitive-only", severity, confidence: "low",
+        title: `${base}; ${roots.join(", ")} used in ${nfiles(sites)} file(s)`,
+        ...(routed ? { usages: sites } : {}),
+        evidence: [...evidence, ...usageEvidence(sites)],
+      }];
     },
   },
   {

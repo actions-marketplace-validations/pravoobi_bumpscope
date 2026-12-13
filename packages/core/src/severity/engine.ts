@@ -28,6 +28,8 @@ export interface EvaluateContext {
   rules?: Rule[];
   /** Storybook links for a component-library symbol (undefined symbol: package-level). */
   storyLinks?: (pkg: string, symbol: string | undefined) => string[];
+  /** For a transitive change: usage sites of the direct packages that bring it in. */
+  via?: UsageSite[];
 }
 
 /** Package-wide catch-all rules: they only speak when no symbol-level evidence exists. */
@@ -54,7 +56,7 @@ export function selectHits(all: RuleHit[]): RuleHit[] {
 /** Zero or more findings for one package (one per winning symbol/rule). */
 export function evaluatePackage(change: PackageChange, usages: UsageSite[], ctx: EvaluateContext): Finding[] {
   const { config, impact } = ctx;
-  const all = (ctx.rules ?? RULES).flatMap((r) => r.evaluate({ change, usages, config, intel: ctx.intel, installed: ctx.installed }));
+  const all = (ctx.rules ?? RULES).flatMap((r) => r.evaluate({ change, usages, config, intel: ctx.intel, installed: ctx.installed, via: ctx.via }));
 
   const findings: Finding[] = [];
   for (const hit of selectHits(all)) {

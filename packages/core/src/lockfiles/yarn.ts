@@ -1,5 +1,5 @@
 import { parse } from "yaml";
-import { addEdge, addOrigin, addVersion, emptyLockfile, type NormalizedLockfile } from "./types";
+import { addEdge, addOrigin, addVersion, addWorkspace, emptyLockfile, type NormalizedLockfile } from "./types";
 
 const unquote = (s: string) => s.trim().replace(/^"(.*)"$/, "$1");
 const nameOfSpec = (spec: string) => {
@@ -49,7 +49,8 @@ export function parseYarnBerry(text: string): NormalizedLockfile {
   for (const [key, entry] of Object.entries(doc)) {
     if (key === "__metadata" || !entry?.version) continue;
     const name = nameOfSpec(key.split(",")[0]!);
-    if (entry.resolution?.includes("@workspace:")) continue;
+    const ws = entry.resolution?.indexOf("@workspace:") ?? -1;
+    if (ws >= 0) { addWorkspace(lock, entry.resolution!.slice(ws + "@workspace:".length)); continue; }
     addVersion(lock, name, entry.version);
     for (const dep of Object.keys(entry.dependencies ?? {})) addEdge(lock, name, dep);
   }

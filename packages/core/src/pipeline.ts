@@ -102,7 +102,10 @@ export async function analyze(ctx: Ctx, opts: AnalyzeOptions = {}): Promise<Anal
 
   // S3 + S4: usage, routes, graph
   const direct = changes.filter((c) => c.direct);
-  const wanted = new Set(direct.map((c) => c.name));
+  // A transitive change reaches the app through the direct packages that bring it in (`introducedBy`): scan their
+  // usage too, unchanged ones and linked workspace libraries included. Dev tooling is not followed.
+  const viaRoots = (c: PackageChange) => [...new Set(c.introducedBy.map((p) => p[0]!))].filter((r) => !det.headDevOnly.has(r)).sort();
+  const wanted = new Set([...direct.map((c) => c.name), ...changes.filter((c) => !c.direct).flatMap(viaRoots)]);
   const adapter = pickAdapter(ctx, det.headDirect);
   const snapshot = await loadSnapshot(git, head, adapter?.extraFiles);
   if (adapter?.criticalPackages) for (const c of changes) if (matchesAny(c.name, adapter.criticalPackages)) c.isCritical = true;
@@ -241,7 +244,8 @@ export async function analyze(ctx: Ctx, opts: AnalyzeOptions = {}): Promise<Anal
   // S5
   const findings: Finding[] = [];
   for (const change of changes) {
-    findings.push(...evaluatePackage(change, usages.get(change.name) ?? [], { config, intel: intelByName.get(change.name), installed: det.headVersions, impact, storyLinks: links }));
+    const via = change.direct ? [] : viaRoots(change).flatMap((r) => usages.get(r) ?? []);
+    findings.push(...evaluatePackage(change, usages.get(change.name) ?? [], { config, intel: intelByName.get(change.name), installed: det.headVersions, impact, storyLinks: links, via }));
   }
   if (mfResult) findings.push(...mfResult.findings);
   findings.push(...advisoryFindings(changes));

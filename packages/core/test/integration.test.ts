@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+﻿import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,9 +11,10 @@ const w = (f: string, c: string | object) => {
   mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
   writeFileSync(path.join(dir, f), typeof c === "string" ? c : JSON.stringify(c, null, 2));
 };
+const DEPS: Record<string, Record<string, string>> = { "react-router-dom": { "inner-lib": "*" }, "@acme/ui": { "ui-icons": "^1" } };
 const lock = (v: Record<string, string>) => ({
   lockfileVersion: 3,
-  packages: { "": {}, ...Object.fromEntries(Object.entries(v).map(([n, ver]) => [`node_modules/${n}`, { version: ver, ...(n === "react-router-dom" ? { dependencies: { "inner-lib": "*" } } : {}) }])) },
+  packages: { "": {}, ...Object.fromEntries(Object.entries(v).map(([n, ver]) => [`node_modules/${n}`, { version: ver, ...(DEPS[n] ? { dependencies: DEPS[n] } : {}) }])) },
 });
 const pkg = (deps: Record<string, string>, dev: Record<string, string> = {}) => ({ name: "app", dependencies: deps, devDependencies: dev });
 
@@ -21,13 +22,13 @@ beforeAll(() => {
   dir = mkdtempSync(path.join(os.tmpdir(), "bumpscope-it-"));
   git("init", "-q", "-b", "main");
   w("package.json", pkg({ react: "^17.0.0", "@acme/ui": "^1.0.0", "date-fns": "^2.0.0", lodash: "^4.0.0", "react-router-dom": "^5.0.0" }, { vite: "^4.0.0", eslint: "^8.0.0" }));
-  w("package-lock.json", lock({ react: "17.0.2", "@acme/ui": "1.0.0", "date-fns": "2.0.0", lodash: "4.17.20", "react-router-dom": "5.0.0", "inner-lib": "5.0.0", vite: "4.0.0", eslint: "8.0.0" }));
-  w("src/App.tsx", `import React from "react";\nimport { Button } from "@acme/ui";\nimport fmt from "date-fns/format";\nconst x = () => import("lodash");\n`);
+  w("package-lock.json", lock({ react: "17.0.2", "@acme/ui": "1.0.0", "date-fns": "2.0.0", lodash: "4.17.20", "react-router-dom": "5.0.0", "inner-lib": "5.0.0", "ui-icons": "1.0.0", vite: "4.0.0", eslint: "8.0.0" }));
+  w("src/App.tsx", `import React from "react";\nimport { Button } from "@acme/ui";\nimport fmt from "date-fns/format";\nimport { Link } from "react-router-dom";\nconst x = () => import("lodash");\n`);
   w("src/node_modules_ignored/readme.md", "x");
   git("add", "-A"); git("commit", "-qm", "init");
   // uncommitted upgrade
   w("package.json", pkg({ react: "^18.0.0", "@acme/ui": "^1.1.0", "date-fns": "^3.0.0", lodash: "^4.17.21", "react-router-dom": "^6.0.0" }, { vite: "^5.0.0", eslint: "^9.0.0" }));
-  w("package-lock.json", lock({ react: "18.2.0", "@acme/ui": "1.1.0", "date-fns": "3.0.0", lodash: "4.17.21", "react-router-dom": "6.0.0", "inner-lib": "6.0.0", vite: "5.0.0", eslint: "9.0.0" }));
+  w("package-lock.json", lock({ react: "18.2.0", "@acme/ui": "1.1.0", "date-fns": "3.0.0", lodash: "4.17.21", "react-router-dom": "6.0.0", "inner-lib": "6.0.0", "ui-icons": "1.0.1", vite: "5.0.0", eslint: "9.0.0" }));
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -47,6 +48,12 @@ describe("analyze (working tree vs HEAD)", () => {
     expect(by["eslint"]).toMatchObject({ severity: "info" });
     expect(by["inner-lib"]).toMatchObject({ rule: "transitive-only" });
     expect(by["inner-lib"]!.title).toContain("react-router-dom");
+    // A transitive change is attributed to where the app uses the direct package that brings it in.
+    expect(by["inner-lib"]).toMatchObject({ severity: "low", confidence: "low", affectedComponents: ["src/App.tsx"] });
+    expect(by["inner-lib"]!.title).toMatch(/react-router-dom used in 1 file\(s\)/);
+    // Patches only cite those sites; they do not mark files or routes as affected.
+    expect(by["ui-icons"]).toMatchObject({ rule: "transitive-only", severity: "info", affectedComponents: [] });
+    expect(by["ui-icons"]!.evidence.some((e) => e.ref === "src/App.tsx:2")).toBe(true);
 
     // sorted most severe first, complete, and fails the gate at "high"
     expect(report.findings[0]!.package).toBe("react");

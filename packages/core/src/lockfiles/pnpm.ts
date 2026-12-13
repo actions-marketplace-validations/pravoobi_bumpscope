@@ -1,5 +1,5 @@
 import { parseAllDocuments } from "yaml";
-import { addEdge, addOrigin, addVersion, emptyLockfile, type NormalizedLockfile } from "./types";
+import { addEdge, addOrigin, addVersion, addWorkspace, emptyLockfile, type NormalizedLockfile } from "./types";
 
 interface PnpmEntry {
   dependencies?: Record<string, string>;
@@ -24,7 +24,10 @@ type PnpmDoc = { importers?: Record<string, Record<string, unknown>>; packages?:
 
 const ENV_KEYS = new Set(["configDependencies", "packageManagerDependencies"]);
 /** pnpm 11+ may put a document recording pnpm itself (`packageManagerDependencies`) before the project lockfile. */
-const isEnvDoc = (d: PnpmDoc) => !!d.importers && Object.values(d.importers).every((imp) => Object.keys(imp ?? {}).every((k) => ENV_KEYS.has(k)));
+const isEnvDoc = (d: PnpmDoc) => {
+  const keys = Object.values(d.importers ?? {}).flatMap((imp) => Object.keys(imp ?? {}));
+  return keys.length > 0 && keys.every((k) => ENV_KEYS.has(k));
+};
 
 /** The project's lockfile document; pnpm's own environment document is skipped. */
 function projectDoc(text: string): PnpmDoc {
@@ -41,6 +44,7 @@ function projectDoc(text: string): PnpmDoc {
 export function parsePnpmLock(text: string): NormalizedLockfile {
   const lock = emptyLockfile("pnpm");
   const doc = projectDoc(text);
+  for (const dir of Object.keys(doc.importers ?? {})) addWorkspace(lock, dir);
   // v9 keeps edges in `snapshots`; v5/v6 keep them in `packages`.
   const entries = doc.snapshots ?? doc.packages ?? {};
   for (const [key, entry] of Object.entries(entries)) {
